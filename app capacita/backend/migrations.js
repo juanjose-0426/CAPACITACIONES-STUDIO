@@ -118,6 +118,20 @@ async function runMigrations() {
             );
         `);
 
+        // Tabla content_files (almacena PDFs y documentos directamente en MySQL/Aiven para persistencia)
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS content_files (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                content_id INT NOT NULL,
+                filename VARCHAR(255) NOT NULL,
+                mime_type VARCHAR(120) NOT NULL,
+                file_size INT NOT NULL,
+                data LONGBLOB NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (content_id) REFERENCES contents(id) ON DELETE CASCADE
+            );
+        `);
+
         // Crear usuario administrador por defecto si no hay ninguno
         const [existingAdmins] = await pool.query("SELECT id FROM users WHERE role = 'admin' OR email = 'admin@admin.com' LIMIT 1");
         if (existingAdmins.length === 0) {

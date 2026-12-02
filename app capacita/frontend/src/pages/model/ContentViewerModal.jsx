@@ -8,7 +8,7 @@ import {
   FileCode, 
   ExternalLink 
 } from 'lucide-react';
-import api, { getFileUrl } from '../../services/api';
+import api, { resolveMediaSource } from '../../services/api';
 import QuizModal from './QuizModal';
 
 const ContentViewerModal = ({ level, contents, watchedContentIds, onClose, onContentCompleted }) => {
@@ -147,54 +147,84 @@ const ContentViewerModal = ({ level, contents, watchedContentIds, onClose, onCon
                       setShowQuiz(false);
                     }}
                   />
-                ) : activeContent.type === 'video' ? (
-                  <div className="relative w-full aspect-video bg-black flex items-center justify-center">
-                    <video 
-                      key={activeContent.id}
-                      controls 
-                      controlsList="nodownload"
-                      className="w-full h-full object-contain bg-black" 
-                      src={getFileUrl(activeContent.content_url_or_text)}
-                      onEnded={handleVideoEnded}
-                    >
-                      Tu navegador no soporta el formato de video.
-                    </video>
-                  </div>
-                ) : activeContent.type === 'pdf' ? (
-                  <div className="w-full h-[65vh] flex flex-col bg-gray-900">
-                    <div className="bg-[#1A1A1A] p-2.5 px-4 flex justify-between items-center text-xs border-b border-gray-800">
-                      <span className="text-gray-400 font-medium">Documento de Capacitación</span>
-                      <div className="flex items-center gap-3">
-                        <a 
-                          href={getFileUrl(activeContent.content_url_or_text)} 
-                          target="_blank" 
-                          rel="noreferrer"
-                          className="text-[#FFD700] hover:underline flex items-center gap-1 font-semibold"
-                        >
-                          <span>Abrir en pestaña nueva</span>
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </a>
+                ) : activeContent.type === 'video' ? (() => {
+                  const media = resolveMediaSource(activeContent.content_url_or_text);
+                  return (
+                    <div className="flex flex-col">
+                      <div className="relative w-full aspect-video bg-black flex items-center justify-center">
+                        {media.mode === 'iframe' ? (
+                          <iframe
+                            key={activeContent.id}
+                            src={media.url}
+                            className="w-full h-full border-0"
+                            allow="autoplay; fullscreen"
+                            allowFullScreen
+                            title={activeContent.title}
+                          />
+                        ) : (
+                          <video 
+                            key={activeContent.id}
+                            controls 
+                            controlsList="nodownload"
+                            className="w-full h-full object-contain bg-black" 
+                            src={media.url}
+                            onEnded={handleVideoEnded}
+                          >
+                            Tu navegador no soporta el formato de video.
+                          </video>
+                        )}
                       </div>
+                      {media.mode === 'iframe' && !watchedContentIds.includes(activeContent.id) && (
+                        <div className="p-3 bg-[#1A1A1A] border-t border-gray-800 flex items-center justify-between gap-2">
+                          <span className="text-xs text-gray-400">Cuando termines de ver el video, presiona el botón para continuar:</span>
+                          <button
+                            onClick={handleVideoEnded}
+                            className="bg-[#FFD700] text-black font-semibold px-4 py-2 rounded-lg text-xs hover:bg-[#E6C200] transition-colors cursor-pointer shrink-0"
+                          >
+                            Marcar video como visto
+                          </button>
+                        </div>
+                      )}
                     </div>
-
-                    <iframe 
-                      src={`${getFileUrl(activeContent.content_url_or_text)}#toolbar=0`} 
-                      className="w-full flex-1 border-0"
-                      title={activeContent.title}
-                    />
-
-                    {!watchedContentIds.includes(activeContent.id) && (
-                      <div className="p-3 bg-[#1A1A1A] border-t border-gray-800 flex justify-end">
-                        <button
-                          onClick={() => handleMarkAsCompleted(activeContent.id)}
-                          className="bg-[#FFD700] text-black font-semibold px-4 py-2 rounded-lg text-xs hover:bg-[#E6C200] transition-colors cursor-pointer"
-                        >
-                          Marcar como leída y completada
-                        </button>
+                  );
+                })() : activeContent.type === 'pdf' ? (() => {
+                  const media = resolveMediaSource(activeContent.content_url_or_text);
+                  return (
+                    <div className="w-full h-[65vh] flex flex-col bg-gray-900">
+                      <div className="bg-[#1A1A1A] p-2.5 px-4 flex justify-between items-center text-xs border-b border-gray-800">
+                        <span className="text-gray-400 font-medium">Documento de Capacitación</span>
+                        <div className="flex items-center gap-3">
+                          <a 
+                            href={media.externalUrl} 
+                            target="_blank" 
+                            rel="noreferrer"
+                            className="text-[#FFD700] hover:underline flex items-center gap-1 font-semibold"
+                          >
+                            <span>Abrir o descargar</span>
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        </div>
                       </div>
-                    )}
-                  </div>
-                ) : (
+
+                      <iframe 
+                        src={media.mode === 'native' ? `${media.url}#toolbar=0` : media.url} 
+                        className="w-full flex-1 border-0 bg-white"
+                        title={activeContent.title}
+                      />
+
+                      {!watchedContentIds.includes(activeContent.id) && (
+                        <div className="p-3 bg-[#1A1A1A] border-t border-gray-800 flex justify-end">
+                          <button
+                            onClick={() => handleMarkAsCompleted(activeContent.id)}
+                            className="bg-[#FFD700] text-black font-semibold px-4 py-2 rounded-lg text-xs hover:bg-[#E6C200] transition-colors cursor-pointer"
+                          >
+                            Marcar como leída y completada
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })() : (
                   <div className="w-full min-h-[50vh] p-6 flex flex-col justify-between bg-[#141414]">
                     <div>
                       <h4 className="text-xl font-bold text-white mb-4">{activeContent.title}</h4>

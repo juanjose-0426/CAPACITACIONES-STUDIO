@@ -14,7 +14,7 @@ import {
   X,
   ExternalLink
 } from 'lucide-react';
-import api, { getFileUrl } from '../../services/api';
+import api, { resolveMediaSource } from '../../services/api';
 import LevelModal from './LevelModal';
 import ContentModal from './ContentModal';
 import QuestionModal from './QuestionModal';
@@ -246,39 +246,58 @@ const LevelManagement = ({ levels, levelContents, onRefresh, onRefreshLevel }) =
             </div>
 
             <div className="bg-black flex-1 overflow-y-auto flex items-center justify-center">
-              {previewContent.type === 'video' ? (
-                <video
-                  controls
-                  autoPlay
-                  className="w-full max-h-[75vh] object-contain bg-black"
-                  src={getFileUrl(previewContent.content_url_or_text)}
-                >
-                  Tu navegador no soporta la reproducción de este video.
-                </video>
-              ) : previewContent.type === 'pdf' ? (
-                <div className="w-full h-[75vh] flex flex-col">
-                  <div className="bg-[#141414] p-2 px-4 flex justify-end border-b border-gray-800">
-                    <a
-                      href={getFileUrl(previewContent.content_url_or_text)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-xs text-[#FFD700] hover:underline flex items-center gap-1"
+              {(() => {
+                const media = resolveMediaSource(previewContent.content_url_or_text);
+                if (previewContent.type === 'video') {
+                  return media.mode === 'iframe' ? (
+                    <div className="w-full aspect-video">
+                      <iframe
+                        src={media.url}
+                        className="w-full h-full border-0"
+                        allow="autoplay; fullscreen"
+                        allowFullScreen
+                        title={previewContent.title}
+                      />
+                    </div>
+                  ) : (
+                    <video
+                      controls
+                      autoPlay
+                      className="w-full max-h-[75vh] object-contain bg-black"
+                      src={media.url}
                     >
-                      <span>Abrir en pestaña nueva</span>
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
+                      Tu navegador no soporta la reproducción de este video.
+                    </video>
+                  );
+                }
+                if (previewContent.type === 'pdf') {
+                  return (
+                    <div className="w-full h-[75vh] flex flex-col">
+                      <div className="bg-[#141414] p-2 px-4 flex justify-end border-b border-gray-800">
+                        <a
+                          href={media.externalUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-xs text-[#FFD700] hover:underline flex items-center gap-1"
+                        >
+                          <span>Abrir o descargar</span>
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
+                      <iframe
+                        src={media.url}
+                        className="w-full flex-1 border-0 bg-white"
+                        title={previewContent.title}
+                      />
+                    </div>
+                  );
+                }
+                return (
+                  <div className="p-6 text-gray-200 whitespace-pre-wrap w-full">
+                    {previewContent.content_url_or_text}
                   </div>
-                  <iframe
-                    src={getFileUrl(previewContent.content_url_or_text)}
-                    className="w-full flex-1 border-0"
-                    title={previewContent.title}
-                  />
-                </div>
-              ) : (
-                <div className="p-6 text-gray-200 whitespace-pre-wrap w-full">
-                  {previewContent.content_url_or_text}
-                </div>
-              )}
+                );
+              })()}
             </div>
           </div>
         </div>

@@ -20,9 +20,9 @@ const storage = multer.diskStorage({
     }
 });
 
-// Filtro de archivos permitidos (soporta MP4, MOV, MKV, AVI, WebM, PDF e imágenes)
+// Filtro de archivos permitidos (videos, PDF, documentos Office e imágenes)
 const fileFilter = (req, file, cb) => {
-    const allowedExtensions = /\.(mp4|mov|webm|mkv|avi|m4v|wmv|flv|3gp|mpeg|mpg|ogv|ts|pdf|jpeg|jpg|png|gif|webp)$/i;
+    const allowedExtensions = /\.(mp4|mov|webm|mkv|avi|m4v|wmv|flv|3gp|mpeg|mpg|ogv|ts|pdf|doc|docx|xls|xlsx|ppt|pptx|txt|csv|jpeg|jpg|png|gif|webp)$/i;
     const ext = path.extname(file.originalname).toLowerCase();
     const hasValidExt = allowedExtensions.test(ext);
 
@@ -30,13 +30,20 @@ const fileFilter = (req, file, cb) => {
     const hasValidMime =
         mime.startsWith('video/') ||
         mime.startsWith('image/') ||
+        mime.startsWith('text/') ||
         mime === 'application/pdf' ||
+        mime.includes('wordprocessingml') ||
+        mime.includes('spreadsheetml') ||
+        mime.includes('presentationml') ||
+        mime === 'application/msword' ||
+        mime === 'application/vnd.ms-excel' ||
+        mime === 'application/vnd.ms-powerpoint' ||
         mime === 'application/octet-stream';
 
     if (hasValidExt || hasValidMime) {
         return cb(null, true);
     } else {
-        return cb(new Error(`Formato de archivo no soportado (${ext || mime}). Sube un video (MP4, MOV, MKV, WebM, AVI) o PDF.`));
+        return cb(new Error(`Formato de archivo no soportado (${ext || mime}). Sube un video (MP4, MOV, MKV, WebM, AVI) o documento (PDF, Word, Excel, PowerPoint).`));
     }
 };
 

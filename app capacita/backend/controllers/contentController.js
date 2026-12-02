@@ -47,46 +47,101 @@ const getContentsByLevel = async (req, res) => {
     }
 };
 
-// @desc    Crear contenido (Subir archivo o texto)
+// @desc    Crear contenido (Subir archivo, guardar documento en BD o enlace/texto)
 // @route   POST /api/contents
 // @access  Private/Admin
 const createContent = async (req, res) => {
     const { level_id, type, title, description } = req.body;
+    const contentType = type || 'video';
     let content_url_or_text = '';
 
     if (req.file) {
-        // Guardar ruta relativa normalizada
         content_url_or_text = `/uploads/${req.file.filename}`;
     } else if (req.body.content_url_or_text) {
-        content_url_or_text = req.body.content_url_or_text;
+        content_url_or_text = req.body.content_url_or_text.trim();
     }
 
     if (!level_id) {
+        if (req.file && fs.existsSync(req.file.path)) {
+            try { fs.unlinkSync(req.file.path); } catch (e) {}
+        }
         return res.status(400).json({ message: 'Debe seleccionar un nivel o módulo válido' });
     }
 
     if (!content_url_or_text) {
-        return res.status(400).json({ message: 'Debe proveer un archivo válido o un contenido de texto' });
+        return res.status(400).json({ message: 'Debe proveer un archivo válido, un enlace o un contenido de texto' });
     }
+
+    const MAX_DB_FILE_BYTES = 45 * 1024 * 1024; // 45 MB límite seguro para MySQL LONGBLOB
+    const shouldStoreInDb = Boolean(req.file && contentType !== 'video' && req.file.size <= MAX_DB_FILE_BYTES);
+
+    let insertedContentId = null;
 
     try {
         const finalTitle = (title && title.trim()) ? title.trim() : (req.file ? req.file.originalname : 'Contenido');
+        const initialUrl = shouldStoreInDb ? 'db-pending' : content_url_or_text;
+
         const [result] = await pool.query(
             'INSERT INTO contents (level_id, type, title, content_url_or_text, description) VALUES (?, ?, ?, ?, ?)',
-            [level_id, type || 'video', finalTitle, content_url_or_text, description || '']
+            [level_id, contentType, finalTitle, initialUrl, description || '']
         );
+        insertedContentId = result.insertId;
 
-        console.log(`[Contenido] Publicado con éxito: "${finalTitle}" -> ${content_url_or_text} (Nivel ${level_id})`);
+        let finalUrl = initialUrl;
+
+        if (shouldStoreInDb) {
+            const fileBuffer = fs.readFileSync(req.file.path);
+            const ext = path.extname(req.file.originalname).toLowerCase();
+            const docMimeMap = {
+                '.pdf': 'application/pdf',
+                '.doc': 'application/msword',
+                '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                '.xls': 'application/vnd.ms-excel',
+                '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                '.ppt': 'application/vnd.ms-powerpoint',
+                '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+                '.txt': 'text/plain; charset=utf-8',
+                '.csv': 'text/csv; charset=utf-8',
+                '.jpg': 'image/jpeg',
+                '.jpeg': 'image/jpeg',
+                '.png': 'image/png',
+                '.gif': 'image/gif',
+                '.webp': 'image/webp'
+            };
+            const mimeType = docMimeMap[ext] || req.file.mimetype || 'application/octet-stream';
+
+            await pool.query(
+                'INSERT INTO content_files (content_id, filename, mime_type, file_size, data) VALUES (?, ?, ?, ?, ?)',
+                [insertedContentId, req.file.originalname || req.file.filename, mimeType, req.file.size, fileBuffer]
+            );
+
+            finalUrl = `/db-file/${insertedContentId}`;
+            await pool.query('UPDATE contents SET content_url_or_text = ? WHERE id = ?', [finalUrl, insertedContentId]);
+
+            // Eliminar copia temporal del disco para no depender del almacenamiento efímero
+            if (fs.existsSync(req.file.path)) {
+                try { fs.unlinkSync(req.file.path); } catch (e) {}
+            }
+            console.log(`[Contenido] Documento guardado directamente en MySQL (Aiven): "${finalTitle}" -> ${finalUrl} (${(req.file.size / 1024).toFixed(1)} KB)`);
+        } else {
+            console.log(`[Contenido] Publicado con éxito: "${finalTitle}" -> ${finalUrl} (Nivel ${level_id})`);
+        }
 
         res.status(201).json({
-            id: result.insertId,
+            id: insertedContentId,
             level_id: Number(level_id),
-            type: type || 'video',
+            type: contentType,
             title: finalTitle,
-            content_url_or_text,
+            content_url_or_text: finalUrl,
             description: description || ''
         });
     } catch (error) {
+        if (insertedContentId) {
+            try { await pool.query('DELETE FROM contents WHERE id = ?', [insertedContentId]); } catch (e) {}
+        }
+        if (req.file && fs.existsSync(req.file.path)) {
+            try { fs.unlinkSync(req.file.path); } catch (e) {}
+        }
         console.error('Error al crear contenido:', error);
         res.status(500).json({ message: 'Error en el servidor al guardar contenido: ' + error.message });
     }
@@ -164,7 +219,11 @@ const getUnlinkedFiles = async (req, res) => {
         const usedUrls = new Set(rows.map(r => r.content_url_or_text));
 
         const unlinked = allFiles
-            .filter(filename => !usedUrls.has(`/uploads/${filename}`))
+            .filter(filename =>
+                filename !== '.gitkeep' &&
+                !filename.endsWith('.sqlite') &&
+                !usedUrls.has(`/uploads/${filename}`)
+            )
             .map(filename => {
                 const filePath = path.join(uploadDir, filename);
                 const stat = fs.statSync(filePath);
@@ -241,11 +300,66 @@ const streamContentFile = (req, res) => {
     }
 };
 
+// @desc    Servir documento / PDF almacenado directamente en la base de datos MySQL
+// @route   GET /api/contents/db-file/:contentId
+// @access  Public / Protected
+const serveDbFile = async (req, res) => {
+    const contentId = Number(req.params.contentId);
+    if (!contentId) {
+        return res.status(400).json({ message: 'ID de contenido inválido' });
+    }
+
+    try {
+        const [rows] = await pool.query(
+            'SELECT filename, mime_type, file_size, data FROM content_files WHERE content_id = ? LIMIT 1',
+            [contentId]
+        );
+
+        if (rows.length === 0) {
+            return res.status(404).json({ message: 'Documento no encontrado en la base de datos' });
+        }
+
+        const row = rows[0];
+        const buffer = Buffer.isBuffer(row.data) ? row.data : Buffer.from(row.data);
+        const totalSize = buffer.length;
+        const mimeType = row.mime_type || 'application/pdf';
+        const encodedName = encodeURIComponent(row.filename || `documento-${contentId}.pdf`);
+        const range = req.headers.range;
+
+        res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodedName}`);
+        res.setHeader('Accept-Ranges', 'bytes');
+        res.setHeader('Cache-Control', 'private, max-age=3600');
+
+        if (range) {
+            const parts = range.replace(/bytes=/, '').split('-');
+            const start = parseInt(parts[0], 10);
+            const end = parts[1] ? parseInt(parts[1], 10) : totalSize - 1;
+            const chunk = buffer.subarray(start, end + 1);
+            res.writeHead(206, {
+                'Content-Range': `bytes ${start}-${end}/${totalSize}`,
+                'Content-Length': chunk.length,
+                'Content-Type': mimeType
+            });
+            return res.end(chunk);
+        }
+
+        res.writeHead(200, {
+            'Content-Length': totalSize,
+            'Content-Type': mimeType
+        });
+        return res.end(buffer);
+    } catch (error) {
+        console.error('Error al servir archivo de la base de datos:', error);
+        return res.status(500).json({ message: 'Error al leer el documento desde la base de datos' });
+    }
+};
+
 module.exports = { 
     getContentsByLevel, 
     createContent, 
     deleteContent, 
     updateContent,
     getUnlinkedFiles,
-    streamContentFile
+    streamContentFile,
+    serveDbFile
 };

@@ -6,13 +6,17 @@ const {
     deleteContent, 
     updateContent,
     getUnlinkedFiles,
-    streamContentFile
+    streamContentFile,
+    serveDbFile
 } = require('../controllers/contentController');
 const { protect, admin } = require('../middlewares/authMiddleware');
 const upload = require('../middlewares/uploadMiddleware');
 
 // Endpoint para streaming optimizado (soporta Range requests para video)
 router.get('/stream/:filename', streamContentFile);
+
+// Endpoint para servir PDFs y documentos guardados directamente en MySQL (Aiven)
+router.get('/db-file/:contentId', serveDbFile);
 
 // Endpoint para listar archivos existentes en /uploads que no están vinculados
 router.get('/files/unlinked', protect, admin, getUnlinkedFiles);

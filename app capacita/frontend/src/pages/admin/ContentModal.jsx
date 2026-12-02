@@ -1,14 +1,16 @@
 import { useState, useEffect } from 'react';
-import { X, Film, Upload, Check, AlertCircle, HardDrive } from 'lucide-react';
+import { X, Film, Upload, Check, AlertCircle, HardDrive, Link as LinkIcon, Database } from 'lucide-react';
 import api from '../../services/api';
 
 const ContentModal = ({ content, levels, preselectedLevelId, onClose, onSaved }) => {
   const isEditing = Boolean(content);
   const [levelId, setLevelId] = useState(preselectedLevelId || (levels[0]?.id || ''));
   const [type, setType] = useState('video');
+  const [sourceMode, setSourceMode] = useState('file'); // 'file' | 'link'
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [textContent, setTextContent] = useState('');
+  const [externalUrl, setExternalUrl] = useState('');
   const [files, setFiles] = useState([]);
   const [unlinkedFiles, setUnlinkedFiles] = useState([]);
   const [selectedExistingUrl, setSelectedExistingUrl] = useState('');
@@ -30,6 +32,8 @@ const ContentModal = ({ content, levels, preselectedLevelId, onClose, onSaved })
       setTitle('');
       setDescription('');
       setTextContent('');
+      setExternalUrl('');
+      setSourceMode('file');
       setFiles([]);
       setSelectedExistingUrl('');
       setLevelId(preselectedLevelId || (levels[0]?.id || ''));
@@ -72,9 +76,15 @@ const ContentModal = ({ content, levels, preselectedLevelId, onClose, onSaved })
       return;
     }
 
-    if (!isEditing && type !== 'text' && files.length === 0 && !selectedExistingUrl) {
-      setMsg({ type: 'error', text: 'Por favor selecciona al menos un archivo para publicar.' });
-      return;
+    if (!isEditing && type !== 'text') {
+      if (sourceMode === 'link' && !externalUrl.trim()) {
+        setMsg({ type: 'error', text: 'Por favor pega un enlace válido (https://...).' });
+        return;
+      }
+      if (sourceMode === 'file' && files.length === 0 && !selectedExistingUrl) {
+        setMsg({ type: 'error', text: 'Por favor selecciona al menos un archivo para publicar.' });
+        return;
+      }
     }
 
     setSaving(true);
@@ -87,13 +97,20 @@ const ContentModal = ({ content, levels, preselectedLevelId, onClose, onSaved })
           description
         });
         setMsg({ type: 'success', text: 'Contenido actualizado correctamente' });
-      } else if (type === 'text' || selectedExistingUrl) {
+      } else if (type === 'text' || selectedExistingUrl || sourceMode === 'link') {
+        const payloadContent =
+          type === 'text'
+            ? textContent
+            : sourceMode === 'link'
+            ? externalUrl.trim()
+            : selectedExistingUrl;
+
         await api.post('/contents', {
           level_id: targetLevelId,
           type,
-          title: title.trim() || 'Contenido del Módulo',
+          title: title.trim() || (type === 'video' ? 'Video de Capacitación' : 'Documento de Capacitación'),
           description,
-          content_url_or_text: type === 'text' ? textContent : selectedExistingUrl
+          content_url_or_text: payloadContent
         });
         setMsg({ type: 'success', text: 'Contenido publicado exitosamente' });
       } else {
@@ -259,93 +276,170 @@ const ContentModal = ({ content, levels, preselectedLevelId, onClose, onSaved })
 
           {!isEditing && type !== 'text' && (
             <div className="space-y-3">
-              <label className="block text-xs uppercase font-semibold text-gray-400">
-                Subir Archivo(s) {type === 'video' ? '(MP4, MOV, MKV, WebM, AVI)' : '(PDF)'}
-              </label>
+              {/* Selector entre Subir Archivo o Pegar Enlace */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSourceMode('file')}
+                  className={`py-2 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                    sourceMode === 'file'
+                      ? 'bg-[#FFD700]/15 border-[#FFD700] text-[#FFD700]'
+                      : 'bg-[#1A1A1A] border-gray-700 text-gray-400 hover:text-white'
+                  }`}
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Subir desde mi PC</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSourceMode('link');
+                    setFiles([]);
+                    setSelectedExistingUrl('');
+                  }}
+                  className={`py-2 px-3 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                    sourceMode === 'link'
+                      ? 'bg-[#FFD700]/15 border-[#FFD700] text-[#FFD700]'
+                      : 'bg-[#1A1A1A] border-gray-700 text-gray-400 hover:text-white'
+                  }`}
+                >
+                  <LinkIcon className="w-3.5 h-3.5" />
+                  <span>Pegar Enlace (Drive / Nube)</span>
+                </button>
+              </div>
 
-              <label
-                htmlFor="contentFileInput"
-                onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
-                onDragLeave={() => setIsDragging(false)}
-                onDrop={handleDrop}
-                className={`border-2 border-dashed rounded-xl p-5 text-center cursor-pointer transition-colors block ${
-                  isDragging
-                    ? 'border-[#FFD700] bg-[#FFD700]/10'
-                    : files.length > 0
-                    ? 'border-green-500/60 bg-green-500/5'
-                    : 'border-gray-700 hover:border-[#FFD700] bg-[#1A1A1A]/40'
-                }`}
-              >
-                <input 
-                  type="file" 
-                  multiple
-                  accept={type === 'video' ? 'video/*,.mp4,.mov,.mkv,.avi,.webm,.m4v' : 'application/pdf,.pdf'}
-                  onChange={(e) => handleFileChange(e.target.files)}
-                  className="hidden" 
-                  id="contentFileInput"
-                />
-                <Upload className="w-8 h-8 text-[#FFD700] mx-auto mb-2" />
-                {files.length > 0 ? (
-                  <div className="space-y-1">
-                    <p className="text-sm font-semibold text-green-400">
-                      {files.length === 1
-                        ? files[0].name
-                        : `${files.length} archivos seleccionados`}
-                    </p>
-                    <p className="text-xs text-gray-400">
-                      {(files.reduce((acc, f) => acc + f.size, 0) / (1024 * 1024)).toFixed(1)} MB en total • Haz clic para cambiar
-                    </p>
-                  </div>
-                ) : (
-                  <>
-                    <p className="text-sm font-medium text-white">
-                      Haz clic aquí o arrastra tus {type === 'video' ? 'videos' : 'PDFs'}
-                    </p>
-                    <p className="text-xs text-gray-500 mt-1">
-                      Puedes seleccionar uno o varios archivos a la vez (MP4, MOV, MKV, PDF)
-                    </p>
-                  </>
-                )}
-              </label>
+              {sourceMode === 'link' ? (
+                <div className="bg-[#141414] border border-gray-800 rounded-xl p-4 space-y-2">
+                  <label className="block text-xs uppercase font-semibold text-gray-300">
+                    Enlace de {type === 'video' ? 'Video' : 'Documento / PDF'}
+                  </label>
+                  <input
+                    type="url"
+                    required
+                    value={externalUrl}
+                    onChange={(e) => setExternalUrl(e.target.value)}
+                    placeholder={
+                      type === 'video'
+                        ? 'https://drive.google.com/file/d/... o URL directa .mp4'
+                        : 'https://drive.google.com/file/d/... o URL directa .pdf'
+                    }
+                    className="w-full bg-[#0A0A0A] border border-gray-700 rounded-lg p-2.5 text-white text-sm focus:border-[#FFD700] focus:outline-none"
+                  />
+                  <p className="text-[11px] text-gray-400 leading-relaxed">
+                    Compatible con <strong className="text-white">Google Drive</strong> (compartido como <em>&quot;Cualquier persona con el enlace&quot;</em>), <strong className="text-white">Dropbox</strong>, <strong className="text-white">Cloudflare R2</strong>, <strong className="text-white">Vimeo</strong> o enlace directo. No ocupa espacio en Render y nunca se borra.
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {type === 'pdf' ? (
+                    <div className="bg-green-500/10 border border-green-500/30 rounded-xl p-3 flex items-start gap-2.5 text-xs text-green-300">
+                      <Database className="w-4 h-4 shrink-0 mt-0.5 text-green-400" />
+                      <span>
+                        <strong>Guardado permanente en MySQL (Aiven):</strong> Tus PDFs y documentos (hasta 45 MB) se almacenan directamente en la base de datos y no se borran al reiniciar Render.
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-xl p-3 flex items-start gap-2.5 text-xs text-yellow-200/90">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#FFD700]" />
+                      <span>
+                        Para videos pesados en plan gratuito de Render, te recomendamos subirlos a Google Drive / Cloudflare R2 y usar la pestaña <strong>Pegar Enlace</strong> para evitar caídas o reinicios.
+                      </span>
+                    </div>
+                  )}
 
-              {/* Opción rápida si hay archivos en la carpeta /uploads sin vincular */}
-              {filteredUnlinked.length > 0 && (
-                <div className="bg-[#141414] border border-gray-800 rounded-xl p-3">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-[#FFD700] mb-2">
-                    <HardDrive className="w-4 h-4" />
-                    <span>O selecciona un archivo ya guardado en el servidor ({filteredUnlinked.length}):</span>
-                  </div>
-                  <select
-                    value={selectedExistingUrl}
-                    onChange={(e) => {
-                      setSelectedExistingUrl(e.target.value);
-                      if (e.target.value) setFiles([]);
-                    }}
-                    className="w-full bg-[#0A0A0A] border border-gray-700 rounded-lg p-2 text-white text-xs focus:border-[#FFD700] focus:outline-none"
+                  <label className="block text-xs uppercase font-semibold text-gray-400">
+                    Subir Archivo(s) {type === 'video' ? '(MP4, MOV, MKV, WebM, AVI)' : '(PDF, Word, Excel, PowerPoint, Imágenes)'}
+                  </label>
+
+                  <label
+                    htmlFor="contentFileInput"
+                    onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+                    onDragLeave={() => setIsDragging(false)}
+                    onDrop={handleDrop}
+                    className={`border-2 border-dashed rounded-xl p-5 text-center cursor-pointer transition-colors block ${
+                      isDragging
+                        ? 'border-[#FFD700] bg-[#FFD700]/10'
+                        : files.length > 0
+                        ? 'border-green-500/60 bg-green-500/5'
+                        : 'border-gray-700 hover:border-[#FFD700] bg-[#1A1A1A]/40'
+                    }`}
                   >
-                    <option value="">-- Subir archivo nuevo desde mi PC --</option>
-                    {filteredUnlinked.map((f) => (
-                      <option key={f.filename} value={f.url}>
-                        {f.filename} ({(f.size / (1024 * 1024)).toFixed(1)} MB)
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {saving && uploadProgress > 0 && (
-                <div className="mt-3">
-                  <div className="flex justify-between text-xs text-gray-300 mb-1">
-                    <span>Subiendo y publicando...</span>
-                    <span className="font-bold text-[#FFD700]">{uploadProgress}%</span>
-                  </div>
-                  <div className="w-full bg-gray-800 rounded-full h-2.5 overflow-hidden">
-                    <div 
-                      className="bg-[#FFD700] h-2.5 rounded-full transition-all duration-300"
-                      style={{ width: `${uploadProgress}%` }}
+                    <input 
+                      type="file" 
+                      multiple
+                      accept={
+                        type === 'video'
+                          ? 'video/*,.mp4,.mov,.mkv,.avi,.webm,.m4v'
+                          : '.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,application/pdf,image/*'
+                      }
+                      onChange={(e) => handleFileChange(e.target.files)}
+                      className="hidden" 
+                      id="contentFileInput"
                     />
-                  </div>
-                </div>
+                    <Upload className="w-8 h-8 text-[#FFD700] mx-auto mb-2" />
+                    {files.length > 0 ? (
+                      <div className="space-y-1">
+                        <p className="text-sm font-semibold text-green-400">
+                          {files.length === 1
+                            ? files[0].name
+                            : `${files.length} archivos seleccionados`}
+                        </p>
+                        <p className="text-xs text-gray-400">
+                          {(files.reduce((acc, f) => acc + f.size, 0) / (1024 * 1024)).toFixed(1)} MB en total • Haz clic para cambiar
+                        </p>
+                      </div>
+                    ) : (
+                      <>
+                        <p className="text-sm font-medium text-white">
+                          Haz clic aquí o arrastra tus {type === 'video' ? 'videos' : 'documentos (PDF, Word, etc.)'}
+                        </p>
+                        <p className="text-xs text-gray-500 mt-1">
+                          Puedes seleccionar uno o varios archivos a la vez
+                        </p>
+                      </>
+                    )}
+                  </label>
+
+                  {/* Opción rápida si hay archivos en la carpeta /uploads sin vincular */}
+                  {filteredUnlinked.length > 0 && (
+                    <div className="bg-[#141414] border border-gray-800 rounded-xl p-3">
+                      <div className="flex items-center gap-2 text-xs font-semibold text-[#FFD700] mb-2">
+                        <HardDrive className="w-4 h-4" />
+                        <span>O selecciona un archivo ya guardado en el servidor ({filteredUnlinked.length}):</span>
+                      </div>
+                      <select
+                        value={selectedExistingUrl}
+                        onChange={(e) => {
+                          setSelectedExistingUrl(e.target.value);
+                          if (e.target.value) setFiles([]);
+                        }}
+                        className="w-full bg-[#0A0A0A] border border-gray-700 rounded-lg p-2 text-white text-xs focus:border-[#FFD700] focus:outline-none"
+                      >
+                        <option value="">-- Subir archivo nuevo desde mi PC --</option>
+                        {filteredUnlinked.map((f) => (
+                          <option key={f.filename} value={f.url}>
+                            {f.filename} ({(f.size / (1024 * 1024)).toFixed(1)} MB)
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {saving && uploadProgress > 0 && (
+                    <div className="mt-3">
+                      <div className="flex justify-between text-xs text-gray-300 mb-1">
+                        <span>Subiendo y publicando...</span>
+                        <span className="font-bold text-[#FFD700]">{uploadProgress}%</span>
+                      </div>
+                      <div className="w-full bg-gray-800 rounded-full h-2.5 overflow-hidden">
+                        <div 
+                          className="bg-[#FFD700] h-2.5 rounded-full transition-all duration-300"
+                          style={{ width: `${uploadProgress}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )}

@@ -58,8 +58,11 @@ app.use((err, req, res, next) => {
 
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, async () => {
+const server = app.listen(PORT, async () => {
     console.log(`[Servidor] Corriendo en el puerto ${PORT}`);
     // Ejecutar migraciones automáticamente de forma segura al inicio
     await runMigrations();
 });
+
+server.timeout = 0;
+server.requestTimeout = 0;

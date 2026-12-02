@@ -53,6 +53,7 @@ function toSqliteSql(sql) {
         .replace(/\bTRUE\b/gi, '1')
         .replace(/\bFALSE\b/gi, '0')
         .replace(/\bJSON\b/gi, 'TEXT')
+        .replace(/\bLONGBLOB\b/gi, 'BLOB')
         .replace(/COMMENT\s+'[^']*'/gi, '')
         .replace(/INSERT\s+IGNORE\s+INTO/gi, 'INSERT OR IGNORE INTO')
         .replace(/"([^"]+)"/g, "'$1'");
