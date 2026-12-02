@@ -45,4 +45,20 @@ const getUserViews = async (req, res) => {
     }
 };
 
-module.exports = { recordView, getUserViews };
+// @desc    Obtener los IDs de contenidos vistos por el usuario actual
+// @route   GET /api/views/me
+// @access  Private
+const getMyViews = async (req, res) => {
+    try {
+        const [views] = await pool.query(
+            'SELECT content_id, watched_at FROM content_views WHERE user_id = ? ORDER BY watched_at DESC',
+            [req.user.id]
+        );
+        res.json(views);
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ message: 'Error en el servidor' });
+    }
+};
+
+module.exports = { recordView, getUserViews, getMyViews };

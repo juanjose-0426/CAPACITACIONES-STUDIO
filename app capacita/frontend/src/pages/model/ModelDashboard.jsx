@@ -31,10 +31,8 @@ const ModelDashboard = () => {
   const fetchWatchedContents = useCallback(async () => {
     if (!user) return;
     try {
-      const res = await api.get(`/views/user/${user.id}`);
-      // res.data trae la lista de visualizaciones con watched_at, content_title, level_title
-      // Si necesitamos IDs exactos o títulos, podemos guardarlos
-      const ids = res.data.map((v) => v.content_id || v.id);
+      const res = await api.get('/views/me');
+      const ids = res.data.map((v) => v.content_id);
       setWatchedContentIds(ids);
     } catch (err) {
       console.error('Error al cargar contenidos vistos:', err);
@@ -65,6 +63,7 @@ const ModelDashboard = () => {
 
   const handleContentCompleted = (contentId) => {
     setWatchedContentIds((prev) => (prev.includes(contentId) ? prev : [...prev, contentId]));
+    fetchProgress();
   };
 
   return (

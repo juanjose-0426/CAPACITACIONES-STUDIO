@@ -1,8 +1,9 @@
 const pool = require('../db');
 const path = require('path');
 const fs = require('fs');
+const { computeLevelsProgress } = require('../utils/unlockLogic');
 
-// @desc    Obtener contenidos de un nivel (Validando rol y días de desbloqueo)
+// @desc    Obtener contenidos de un nivel (Validando rol, días o finalización de módulo anterior)
 // @route   GET /api/contents/:levelId
 // @access  Private
 const getContentsByLevel = async (req, res) => {
@@ -12,7 +13,7 @@ const getContentsByLevel = async (req, res) => {
         // Si el usuario no es admin, verificar restricciones de acceso
         if (req.user.role !== 'admin') {
             const [userRow] = await pool.query('SELECT created_at, role FROM users WHERE id = ?', [req.user.id]);
-            const [levelRow] = await pool.query('SELECT unlock_days, target_role FROM levels WHERE id = ?', [levelId]);
+            const [levelRow] = await pool.query('SELECT id, target_role FROM levels WHERE id = ?', [levelId]);
             
             if (levelRow.length === 0) {
                 return res.status(404).json({ message: 'Nivel no encontrado' });
@@ -26,15 +27,12 @@ const getContentsByLevel = async (req, res) => {
                 return res.status(403).json({ message: 'No tienes acceso a los contenidos de este nivel.' });
             }
 
-            // Validar días transcurridos
-            const createdDate = new Date(user.created_at);
-            const currentDate = new Date();
-            const daysSinceCreation = Math.floor((currentDate - createdDate) / (1000 * 60 * 60 * 24));
+            const progressList = await computeLevelsProgress(req.user.id, user.role, user.created_at);
+            const levelProgress = progressList.find((p) => Number(p.level_id) === Number(levelId));
 
-            if (daysSinceCreation < level.unlock_days) {
-                const remaining = level.unlock_days - daysSinceCreation;
-                return res.status(403).json({ 
-                    message: `Este nivel aún está bloqueado. Estará disponible en ${remaining} día(s).` 
+            if (!levelProgress || !levelProgress.isUnlocked) {
+                return res.status(403).json({
+                    message: levelProgress?.lockMessage || 'Este nivel aún está bloqueado.'
                 });
             }
         }
