@@ -59,8 +59,11 @@ const login = async (req, res) => {
             res.status(401).json({ message: 'Credenciales inválidas' });
         }
     } catch (error) {
-        console.error(error);
-        res.status(500).json({ message: 'Error en el servidor' });
+        console.error('[Auth Login Error]:', error.code || '', error.message || error);
+        if (error.code === 'ER_ACCESS_DENIED_ERROR') {
+            return res.status(500).json({ message: 'Error de conexión a MySQL: usuario o contraseña incorrectos en MYSQL_URL' });
+        }
+        res.status(500).json({ message: 'Error en el servidor: ' + (error.code || error.message) });
     }
 };
 
@@ -76,8 +79,11 @@ const getMe = async (req, res) => {
             res.status(404).json({ message: 'Usuario no encontrado' });
         }
     } catch (error) {
-        console.error(error);
-        res.status(500).json({ message: 'Error en el servidor' });
+        console.error('[Auth Login Error]:', error.code || '', error.message || error);
+        if (error.code === 'ER_ACCESS_DENIED_ERROR') {
+            return res.status(500).json({ message: 'Error de conexión a MySQL: usuario o contraseña incorrectos en MYSQL_URL' });
+        }
+        res.status(500).json({ message: 'Error en el servidor: ' + (error.code || error.message) });
     }
 };
 

@@ -3,19 +3,26 @@ const path = require('path');
 const fs = require('fs');
 require('dotenv').config();
 
-const rawConnectionUrl = process.env.MYSQL_URL || process.env.DATABASE_URL;
-const connectionUrl = rawConnectionUrl
-    ? rawConnectionUrl.replace(/[?&]ssl-mode=[^&]+/i, '')
-    : null;
+const rawConnectionUrl = (process.env.MYSQL_URL || process.env.DATABASE_URL || '').trim();
 
-const mysqlPool = connectionUrl
-    ? mysql.createPool({
-          uri: connectionUrl,
-          ssl: rawConnectionUrl.includes('ssl') ? { rejectUnauthorized: false } : undefined,
-          waitForConnections: true,
-          connectionLimit: 10,
-          queueLimit: 0
-      })
+function buildMysqlConfigFromUrl(urlStr) {
+    const parsed = new URL(urlStr);
+    const hasSsl = urlStr.toLowerCase().includes('ssl') || parsed.hostname.includes('aivencloud.com');
+    return {
+        host: parsed.hostname,
+        port: Number(parsed.port || 3306),
+        user: decodeURIComponent(parsed.username || 'root'),
+        password: decodeURIComponent(parsed.password || ''),
+        database: parsed.pathname.replace(/^\//, '') || 'defaultdb',
+        ssl: hasSsl ? { rejectUnauthorized: false } : undefined,
+        waitForConnections: true,
+        connectionLimit: 10,
+        queueLimit: 0
+    };
+}
+
+const mysqlPool = rawConnectionUrl
+    ? mysql.createPool(buildMysqlConfigFromUrl(rawConnectionUrl))
     : mysql.createPool({
           host: process.env.DB_HOST || process.env.MYSQLHOST || 'localhost',
           port: Number(process.env.DB_PORT || process.env.MYSQLPORT || 3306),
