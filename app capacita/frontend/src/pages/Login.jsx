@@ -1,6 +1,6 @@
 import { useState, useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
-import { Lock, Mail, AlertCircle } from 'lucide-react';
+import { Lock, Mail, AlertCircle, GraduationCap } from 'lucide-react';
 
 const Login = () => {
   const [email, setEmail] = useState('');
@@ -31,7 +31,12 @@ const Login = () => {
         <div className="absolute -top-10 -right-10 w-40 h-40 bg-[#FFD700]/10 rounded-full blur-3xl"></div>
         
         <div className="text-center mb-8 relative z-10 flex flex-col items-center">
-          <img src="/logo.png" alt="Guzmán Studio Entertainment" className="h-32 mb-4 drop-shadow-2xl" />
+          <div className="w-16 h-16 rounded-2xl bg-[#FFD700]/15 border border-[#FFD700]/30 flex items-center justify-center mb-4 shadow-[0_0_25px_rgba(255,215,0,0.15)]">
+            <GraduationCap className="w-8 h-8 text-[#FFD700]" />
+          </div>
+          <h1 className="text-2xl font-bold text-white tracking-tight">
+            Portal de <span className="text-[#FFD700]">Capacitación</span>
+          </h1>
           <p className="text-gray-400 mt-2 text-sm">Acceso exclusivo a la plataforma</p>
         </div>
 

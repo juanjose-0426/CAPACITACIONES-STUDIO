@@ -105,7 +105,7 @@ const UserManagement = ({ users, onRefresh }) => {
                 value={email} 
                 onChange={(e) => setEmail(e.target.value)} 
                 className="w-full bg-[#0A0A0A] border border-gray-700 rounded-lg p-2.5 text-white text-sm focus:border-[#FFD700] focus:outline-none" 
-                placeholder="ana@guzmanstudio.com"
+                placeholder="ana@correo.com"
               />
             </div>
 

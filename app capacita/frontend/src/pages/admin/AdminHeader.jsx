@@ -4,12 +4,6 @@ const AdminHeader = ({ user, logout }) => {
   return (
     <header className="flex justify-between items-center mb-8 border-b border-gray-800 pb-4">
       <div className="flex items-center gap-4">
-        <img 
-          src="/logo.png" 
-          alt="Guzmán Studio" 
-          className="h-16 drop-shadow-lg" 
-          onError={(e) => { e.target.style.display = 'none'; }} 
-        />
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <Shield className="text-[#FFD700] w-6 h-6" />
