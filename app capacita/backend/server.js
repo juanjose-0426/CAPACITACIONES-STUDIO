@@ -35,6 +35,11 @@ app.use('/api/progress', progressRoutes);
 app.use('/api/views', viewsRoutes);
 app.use('/api/questions', questionRoutes);
 
+// Endpoint ligero para monitoreo / Cronjob (keep-alive) sin devolver HTML pesado
+app.get('/api/health', (req, res) => {
+    res.status(200).json({ ok: true });
+});
+
 // Servir el frontend compilado (producción) si existe ../frontend/dist
 const frontendDistPath = path.join(__dirname, '..', 'frontend', 'dist');
 if (fs.existsSync(frontendDistPath)) {
